@@ -1,3 +1,11 @@
+pve-qemu-kvm (9.2.0-8+cve137688.1) bookworm; urgency=medium
+
+  * backport fix for CVE-2026-137688 (PSA-2026-00148-1) from 11.1.3-7: a
+    vhost-net use-after-free in QEMU that could let a malicious guest execute
+    code in the host's QEMU process.
+
+ -- Petr Sakař <petr.sakar@chare.eu>  Tue, 29 Dec 2026 20:50:00 +0100
+
 pve-qemu-kvm (9.2.0-8) bookworm; urgency=medium
 
   * pick some stable fixes for re-entrant DMA issue with LSI SCSI controllers.

@@ -17,6 +17,13 @@ extra/0016-lsi53c895a-keep-SCSIRequest-alive-during-DMA.patch
 extra/0017-lsi53c895a-fix-use-after-free-of-cancelled-request.patch
 extra/0018-lsi53c895a-clear-tag-byte-when-processing-messages.patch
 extra/0019-hw-scsi-lsi53c895a-gracefully-handle-re-entrant-DMA.patch
+extra/0020-virtio-pci-reject-Q_ENABLE-write-on-already-enabled-.patch
+extra/0021-vhost-only-consider-address-0-special-for-legacy.patch
+extra/0022-vhost-net-fix-vhost-net-start-failure-handling.patch
+extra/0023-vhost-only-start-enabled-queues-and-only-stop-starte.patch
+extra/0024-vhost-net-do-not-attach-the-backend-to-a-queue-that-.patch
+extra/0025-vhost-refuse-rings-outside-of-guest-RAM.patch
+extra/0026-vhost-use-the-started-state-for-dirty-logging-and-ri.patch
 bitmap-mirror/0001-drive-mirror-add-support-for-sync-bitmap-mode-never.patch
 bitmap-mirror/0002-drive-mirror-add-support-for-conditional-and-always-.patch
 bitmap-mirror/0003-mirror-add-check-for-bitmap-mode-without-bitmap.patch
