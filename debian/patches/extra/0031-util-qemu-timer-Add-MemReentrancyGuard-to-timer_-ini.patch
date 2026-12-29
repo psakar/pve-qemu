@@ -1,0 +1,220 @@
+From e8daf8472383c7d1f5ed4c875645d5373c9a8037 Mon Sep 17 00:00:00 2001
+From: Peter Maydell <peter.maydell@linaro.org>
+Date: Tue, 15 Dec 2026 19:06:15 +0000
+Subject: [PATCH] util/qemu-timer: Add MemReentrancyGuard to timer_{init,
+ new}_full()
+
+Add a MemReentrancyGuard parameter to timer_init_full() and
+timer_new_full(), so callers can specify a guard if they want to.
+Since there are not many direct callers of these two "full" functions
+we add the parameter here rather than having a new function
+timer_init_full_guarded().
+
+In a following commit we'll add _guarded() versions of some of the
+simpler timer initialization functions, which are what most callers
+will probably prefer over timer_init_full().
+
+Cc: qemu-stable@nongnu.org
+Signed-off-by: Peter Maydell <peter.maydell@linaro.org>
+Reviewed-by: Thomas Huth <thuth@redhat.com>
+Reviewed-by: Manos Pitsidianakis <manos.pitsidianakis@linaro.org>
+Message-id: 20261204131946.2175006-4-peter.maydell@linaro.org
+Acked-by: Michael S. Tsirkin <mst@redhat.com>
+Link: https://lore.proxmox.com/all/20261215190627.3850482-4-peter.maydell@linaro.org
+
+[backported to 9.2.0, adapted by hand]
+---
+ include/block/aio.h            |  8 ++++----
+ include/qemu/timer.h           | 17 ++++++++++++-----
+ net/slirp.c                    |  4 ++--
+ tests/unit/ptimer-test-stubs.c |  4 +++-
+ ui/input.c                     |  3 ++-
+ util/qemu-timer.c              |  5 +++--
+ 6 files changed, 26 insertions(+), 15 deletions(-)
+
+diff --git a/include/block/aio.h b/include/block/aio.h
+index 43883a8a3..427dd804b 100644
+--- a/include/block/aio.h
++++ b/include/block/aio.h
+@@ -537,7 +537,7 @@ static inline QEMUTimer *aio_timer_new_with_attrs(AioContext *ctx,
+                                                   int scale, int attributes,
+                                                   QEMUTimerCB *cb, void *opaque)
+ {
+-    return timer_new_full(&ctx->tlg, type, scale, attributes, cb, opaque);
++    return timer_new_full(&ctx->tlg, type, scale, attributes, cb, opaque, NULL);
+ }
+ 
+ /**
+@@ -557,7 +557,7 @@ static inline QEMUTimer *aio_timer_new(AioContext *ctx, QEMUClockType type,
+                                        int scale,
+                                        QEMUTimerCB *cb, void *opaque)
+ {
+-    return timer_new_full(&ctx->tlg, type, scale, 0, cb, opaque);
++    return timer_new_full(&ctx->tlg, type, scale, 0, cb, opaque, NULL);
+ }
+ 
+ /**
+@@ -579,7 +579,7 @@ static inline void aio_timer_init_with_attrs(AioContext *ctx,
+                                              int scale, int attributes,
+                                              QEMUTimerCB *cb, void *opaque)
+ {
+-    timer_init_full(ts, &ctx->tlg, type, scale, attributes, cb, opaque);
++    timer_init_full(ts, &ctx->tlg, type, scale, attributes, cb, opaque, NULL);
+ }
+ 
+ /**
+@@ -599,7 +599,7 @@ static inline void aio_timer_init(AioContext *ctx,
+                                   int scale,
+                                   QEMUTimerCB *cb, void *opaque)
+ {
+-    timer_init_full(ts, &ctx->tlg, type, scale, 0, cb, opaque);
++    timer_init_full(ts, &ctx->tlg, type, scale, 0, cb, opaque, NULL);
+ }
+ 
+ /**
+diff --git a/include/qemu/timer.h b/include/qemu/timer.h
+index cf50909ac..51e263f18 100644
+--- a/include/qemu/timer.h
++++ b/include/qemu/timer.h
+@@ -393,6 +393,8 @@ int64_t timerlistgroup_deadline_ns(QEMUTimerListGroup *tlg);
+  * @attributes: 0, or one or more OR'ed QEMU_TIMER_ATTR_<id> values
+  * @cb: the callback to be called when the timer expires
+  * @opaque: the opaque pointer to be passed to the callback
++ * @reentrancy_guard: A guard set when entering @cb to prevent
++ *    device-reentrancy issues. Optional; NULL for no guard.
+  *
+  * Initialise a timer with the given scale and attributes,
+  * and associate it with timer list for given clock @type in @timer_list_group
+@@ -405,7 +407,8 @@ int64_t timerlistgroup_deadline_ns(QEMUTimerListGroup *tlg);
+ void timer_init_full(QEMUTimer *ts,
+                      QEMUTimerListGroup *timer_list_group, QEMUClockType type,
+                      int scale, int attributes,
+-                     QEMUTimerCB *cb, void *opaque);
++                     QEMUTimerCB *cb, void *opaque,
++                     MemReentrancyGuard *reentrancy_guard);
+ 
+ /**
+  * timer_init:
+@@ -422,7 +425,7 @@ void timer_init_full(QEMUTimer *ts,
+ static inline void timer_init(QEMUTimer *ts, QEMUClockType type, int scale,
+                               QEMUTimerCB *cb, void *opaque)
+ {
+-    timer_init_full(ts, NULL, type, scale, 0, cb, opaque);
++    timer_init_full(ts, NULL, type, scale, 0, cb, opaque, NULL);
+ }
+ 
+ /**
+@@ -484,6 +487,8 @@ static inline void timer_init_ms(QEMUTimer *ts, QEMUClockType type,
+  * @attributes: 0, or one or more OR'ed QEMU_TIMER_ATTR_<id> values
+  * @cb: the callback to be called when the timer expires
+  * @opaque: the opaque pointer to be passed to the callback
++ * @reentrancy_guard: A guard set when entering @cb to prevent
++ *    device-reentrancy issues. Optional; NULL for no guard.
+  *
+  * Create a new timer with the given scale and attributes,
+  * and associate it with timer list for given clock @type in @timer_list_group
+@@ -504,10 +509,12 @@ static inline void timer_init_ms(QEMUTimer *ts, QEMUClockType type,
+ static inline QEMUTimer *timer_new_full(QEMUTimerListGroup *timer_list_group,
+                                         QEMUClockType type,
+                                         int scale, int attributes,
+-                                        QEMUTimerCB *cb, void *opaque)
++                                        QEMUTimerCB *cb, void *opaque,
++                                        MemReentrancyGuard *reentrancy_guard)
+ {
+     QEMUTimer *ts = g_new0(QEMUTimer, 1);
+-    timer_init_full(ts, timer_list_group, type, scale, attributes, cb, opaque);
++    timer_init_full(ts, timer_list_group, type, scale, attributes,
++                    cb, opaque, reentrancy_guard);
+     return ts;
+ }
+ 
+@@ -527,7 +534,7 @@ static inline QEMUTimer *timer_new_full(QEMUTimerListGroup *timer_list_group,
+ static inline QEMUTimer *timer_new(QEMUClockType type, int scale,
+                                    QEMUTimerCB *cb, void *opaque)
+ {
+-    return timer_new_full(NULL, type, scale, 0, cb, opaque);
++    return timer_new_full(NULL, type, scale, 0, cb, opaque, NULL);
+ }
+ 
+ /**
+diff --git a/net/slirp.c b/net/slirp.c
+index eb9a456ed..cf718bc11 100644
+--- a/net/slirp.c
++++ b/net/slirp.c
+@@ -218,7 +218,7 @@ static void *net_slirp_timer_new_opaque(SlirpTimerId id,
+     t->cb_opaque = cb_opaque;
+     timer_init_full(&t->timer, NULL, QEMU_CLOCK_VIRTUAL,
+                     SCALE_MS, QEMU_TIMER_ATTR_EXTERNAL,
+-                    net_slirp_timer_cb, t);
++                    net_slirp_timer_cb, t, NULL);
+     return t;
+ }
+ #else
+@@ -228,7 +228,7 @@ static void *net_slirp_timer_new(SlirpTimerCb cb,
+     SlirpTimer *t = g_new(SlirpTimer, 1);
+     timer_init_full(&t->timer, NULL, QEMU_CLOCK_VIRTUAL,
+                     SCALE_MS, QEMU_TIMER_ATTR_EXTERNAL,
+-                    cb, cb_opaque);
++                    cb, cb_opaque, NULL);
+     return t;
+ }
+ #endif
+diff --git a/tests/unit/ptimer-test-stubs.c b/tests/unit/ptimer-test-stubs.c
+index 8c9407c56..ddf9b7635 100644
+--- a/tests/unit/ptimer-test-stubs.c
++++ b/tests/unit/ptimer-test-stubs.c
+@@ -37,7 +37,8 @@ bool qtest_allowed;
+ void timer_init_full(QEMUTimer *ts,
+                      QEMUTimerListGroup *timer_list_group, QEMUClockType type,
+                      int scale, int attributes,
+-                     QEMUTimerCB *cb, void *opaque)
++                     QEMUTimerCB *cb, void *opaque,
++                     MemReentrancyGuard *reentrancy_guard)
+ {
+     if (!timer_list_group) {
+         timer_list_group = &main_loop_tlg;
+@@ -48,6 +49,7 @@ void timer_init_full(QEMUTimer *ts,
+     ts->scale = scale;
+     ts->attributes = attributes;
+     ts->expire_time = -1;
++    ts->reentrancy_guard = reentrancy_guard;
+ }
+ 
+ void timer_mod(QEMUTimer *ts, int64_t expire_time)
+diff --git a/ui/input.c b/ui/input.c
+index 7ddefebc4..1516ca536 100644
+--- a/ui/input.c
++++ b/ui/input.c
+@@ -421,7 +421,8 @@ void qemu_input_event_send_key_delay(uint32_t delay_ms)
+     if (!kbd_timer) {
+         kbd_timer = timer_new_full(NULL, QEMU_CLOCK_VIRTUAL,
+                                    SCALE_MS, QEMU_TIMER_ATTR_EXTERNAL,
+-                                   qemu_input_queue_process, &kbd_queue);
++                                   qemu_input_queue_process, &kbd_queue,
++                                   NULL);
+     }
+     if (queue_count < queue_limit) {
+         qemu_input_queue_delay(&kbd_queue, kbd_timer,
+diff --git a/util/qemu-timer.c b/util/qemu-timer.c
+index 4d8b7528e..ce8a2f958 100644
+--- a/util/qemu-timer.c
++++ b/util/qemu-timer.c
+@@ -350,7 +350,8 @@ int qemu_poll_ns(GPollFD *fds, guint nfds, int64_t timeout)
+ void timer_init_full(QEMUTimer *ts,
+                      QEMUTimerListGroup *timer_list_group, QEMUClockType type,
+                      int scale, int attributes,
+-                     QEMUTimerCB *cb, void *opaque)
++                     QEMUTimerCB *cb, void *opaque,
++                     MemReentrancyGuard *reentrancy_guard)
+ {
+     if (!timer_list_group) {
+         timer_list_group = &main_loop_tlg;
+@@ -361,7 +362,7 @@ void timer_init_full(QEMUTimer *ts,
+     ts->scale = scale;
+     ts->attributes = attributes;
+     ts->expire_time = -1;
+-    ts->reentrancy_guard = NULL;
++    ts->reentrancy_guard = reentrancy_guard;
+ }
+ 
+ void timer_deinit(QEMUTimer *ts)

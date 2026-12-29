@@ -1,0 +1,51 @@
+From: Petr Sakař <petr.sakar@chare.eu>
+Subject: [PATCH] mem-reentrancy: move MemReentrancyGuard to its own header
+
+Prerequisite for the reentrancy guard series: 9.2.0 defines the type in
+hw/qdev-core.h, the later patches expect qemu/mem-reentrancy.h.
+
+[written for the 9.2.0 backport]
+---
+ include/hw/qdev-core.h        |  5 +----
+ include/qemu/mem-reentrancy.h | 10 ++++++++++
+ 2 files changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/include/hw/qdev-core.h b/include/hw/qdev-core.h
+index 5be984441..e5fa5b10c 100644
+--- a/include/hw/qdev-core.h
++++ b/include/hw/qdev-core.h
+@@ -2,6 +2,7 @@
+ #define QDEV_CORE_H
+ 
+ #include "qemu/atomic.h"
++#include "qemu/mem-reentrancy.h"
+ #include "qemu/queue.h"
+ #include "qemu/bitmap.h"
+ #include "qemu/rcu.h"
+@@ -202,10 +203,6 @@ struct NamedClockList {
+     QLIST_ENTRY(NamedClockList) node;
+ };
+ 
+-typedef struct {
+-    bool engaged_in_io;
+-} MemReentrancyGuard;
+-
+ 
+ typedef QLIST_HEAD(, NamedGPIOList) NamedGPIOListHead;
+ typedef QLIST_HEAD(, NamedClockList) NamedClockListHead;
+diff --git a/include/qemu/mem-reentrancy.h b/include/qemu/mem-reentrancy.h
+new file mode 100644
+index 000000000..07cafd471
+--- /dev/null
++++ b/include/qemu/mem-reentrancy.h
+@@ -0,0 +1,10 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++
++#ifndef QEMU_MEM_REENTRANCY_H
++#define QEMU_MEM_REENTRANCY_H 1
++
++typedef struct MemReentrancyGuard {
++    bool engaged_in_io;
++} MemReentrancyGuard;
++
++#endif

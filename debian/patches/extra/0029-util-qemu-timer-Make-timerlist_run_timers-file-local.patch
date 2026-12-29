@@ -1,0 +1,68 @@
+From 3dcc83de768e8d464f88d14e307784fa609029cd Mon Sep 17 00:00:00 2001
+From: Peter Maydell <peter.maydell@linaro.org>
+Date: Tue, 15 Dec 2026 19:06:13 +0000
+Subject: [PATCH] util/qemu-timer: Make timerlist_run_timers() file local
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The timerlist_run_timers() function is called only from other
+functions in qemu-timer.c, so it doesn't need to be global.  Make it
+file-local instead.
+
+Signed-off-by: Peter Maydell <peter.maydell@linaro.org>
+Reviewed-by: Thomas Huth <thuth@redhat.com>
+Reviewed-by: Manos Pitsidianakis <manos.pitsidianakis@linaro.org>
+Reviewed-by: Philippe Mathieu-Daudé <philmd@oss.qualcomm.com>
+Message-id: 20261204131946.2175006-2-peter.maydell@linaro.org
+Acked-by: Michael S. Tsirkin <mst@redhat.com>
+Link: https://lore.proxmox.com/all/20261215190627.3850482-2-peter.maydell@linaro.org
+
+[backported to 9.2.0]
+---
+ include/qemu/timer.h | 10 ----------
+ util/qemu-timer.c    | 10 +++++++++-
+ 2 files changed, 9 insertions(+), 11 deletions(-)
+
+diff --git a/include/qemu/timer.h b/include/qemu/timer.h
+index cc167bd82..11f81418b 100644
+--- a/include/qemu/timer.h
++++ b/include/qemu/timer.h
+@@ -316,16 +316,6 @@ bool timerlist_expired(QEMUTimerList *timer_list);
+  */
+ int64_t timerlist_deadline_ns(QEMUTimerList *timer_list);
+ 
+-/**
+- * timerlist_run_timers:
+- * @timer_list: the timer list to use
+- *
+- * Call all expired timers associated with the timer list.
+- *
+- * Returns: true if any timer expired
+- */
+-bool timerlist_run_timers(QEMUTimerList *timer_list);
+-
+ /**
+  * timerlist_notify:
+  * @timer_list: the timer list to use
+diff --git a/util/qemu-timer.c b/util/qemu-timer.c
+index ffe9a3c5c..aed5f4ea6 100644
+--- a/util/qemu-timer.c
++++ b/util/qemu-timer.c
+@@ -488,7 +488,15 @@ bool timer_expired(QEMUTimer *timer_head, int64_t current_time)
+     return timer_expired_ns(timer_head, current_time * timer_head->scale);
+ }
+ 
+-bool timerlist_run_timers(QEMUTimerList *timer_list)
++/**
++ * timerlist_run_timers:
++ * @timer_list: the timer list to use
++ *
++ * Call all expired timers associated with the timer list.
++ *
++ * Returns: true if any timer expired
++ */
++static bool timerlist_run_timers(QEMUTimerList *timer_list)
+ {
+     QEMUTimer *ts;
+     int64_t current_time;
